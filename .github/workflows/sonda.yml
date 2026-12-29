@@ -30,7 +30,7 @@ jobs:
       - name: API, banco, web e certificado
         env:
           HOST: ${{ inputs.host || 'sistema.cloudmarket.com.br' }}
-          DIAS_MINIMOS: '999'  # TEMPORARIO: prova do e-mail da agenda (A2); volta a 14
+          DIAS_MINIMOS: '14'
         run: |
           set -u
           falhas=()
