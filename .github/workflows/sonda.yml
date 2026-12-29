@@ -15,8 +15,8 @@ on:
         default: ''
 
 permissions:
-  actions: write   # so para o "manter vivo" (o GitHub desliga agenda de repo publico parado por 60 dias)
-  contents: read
+  contents: write  # so para o "manter vivo": commit vazio se o repo ficar 45 dias parado
+                   # (o GitHub desliga a agenda de repo publico sem atividade por 60 dias)
 
 concurrency:
   group: sonda
@@ -25,7 +25,7 @@ concurrency:
 jobs:
   sonda:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 8
     steps:
       - name: API, banco, web e certificado
         env:
@@ -43,14 +43,14 @@ jobs:
             return 1
           }
           api() {
-            corpo=$(curl -fsS --max-time 15 "https://$HOST/api/v1/health") || return 1
+            corpo=$(curl -fsS --connect-timeout 10 --max-time 15 "https://$HOST/api/v1/health") || return 1
             echo "$corpo" | jq -e '.status == "ok" and .checks.database == "ok"' >/dev/null
           }
           web() {
-            [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$HOST/login")" = "200" ]
+            [ "$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 15 "https://$HOST/login")" = "200" ]
           }
           cert() {
-            fim=$(echo | openssl s_client -connect "$HOST:443" -servername "$HOST" 2>/dev/null \
+            fim=$(echo | timeout 20 openssl s_client -connect "$HOST:443" -servername "$HOST" 2>/dev/null \
                   | openssl x509 -noout -enddate | cut -d= -f2) || return 1
             [ -n "$fim" ] || return 1
             dias=$(( ( $(date -d "$fim" +%s) - $(date +%s) ) / 86400 ))
@@ -66,12 +66,22 @@ jobs:
           fi
           echo "tudo no ar"
 
-      - name: Manter a agenda viva (uma hora por dia)
+      - name: Manter a agenda viva (commit vazio se parado ha 45 dias)
         if: always() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          fetch-depth: 1
+
+      - name: Commit vazio, se preciso
+        if: always() && github.event_name == 'schedule'
         run: |
-          # durante a hora 06 UTC (idempotente; a agenda do GitHub atrasa, por isso a hora inteira)
-          if [ "$(date -u +%H)" = "06" ]; then
-            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/sonda.yml/enable"
+          # Nao mexe na linha do cron: o aviso da agenda segue indo para quem a alterou por ultimo.
+          ultimo=$(git log -1 --format=%ct)
+          dias=$(( ( $(date +%s) - ultimo ) / 86400 ))
+          echo "ultimo commit ha $dias dias"
+          if [ "$dias" -ge 45 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "manter a agenda viva ($dias dias sem commit)"
+            git push
           fi
