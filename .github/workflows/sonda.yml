@@ -83,5 +83,5 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit --allow-empty -m "manter a agenda viva ($dias dias sem commit)"
-            git push
+            git push || { git pull --rebase && git push; }
           fi
