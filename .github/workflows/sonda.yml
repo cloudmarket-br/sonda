@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
+    inputs:
+      host:
+        description: 'So para testar o aviso: outro host (vazio = producao)'
+        required: false
+        default: ''
 
 permissions:
   actions: write   # so para o "manter vivo" (o GitHub desliga agenda de repo publico parado por 60 dias)
@@ -24,7 +29,7 @@ jobs:
     steps:
       - name: API, banco, web e certificado
         env:
-          HOST: sistema.cloudmarket.com.br
+          HOST: ${{ inputs.host || 'sistema.cloudmarket.com.br' }}
           DIAS_MINIMOS: '14'
         run: |
           set -u
